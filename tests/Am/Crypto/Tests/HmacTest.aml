@@ -216,8 +216,8 @@ namespace Am.Crypto.Tests {
             var i: UInt = 0UI
             while (i < digest.length()) {
                 var b: UByte = digest[i]
-                var hi: UInt = (b.toUInt() >> 4UI) & 0xFUI
-                var lo: UInt = b.toUInt() & 0xFUI
+                var hi: UInt = (b.toUInt() >> 4UI) & (0xF as UInt)
+                var lo: UInt = b.toUInt() & (0xF as UInt)
                 hex = hex + HmacTest.nibble(hi) + HmacTest.nibble(lo)
                 i = i + 1UI
             }
