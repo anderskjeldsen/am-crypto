@@ -1,0 +1,49 @@
+namespace Am.Crypto
+{
+    // AES-256-GCM: authenticated encryption, over OpenSSL EVP (AmiSSL on
+    // amigaos).
+    //
+    //   var key = SecureRandom.bytes(32UI)
+    //   var nonce = SecureRandom.bytes(12UI)          // never reuse with a key
+    //   var sealed = Aes256Gcm.encrypt(key, nonce, plain, aad)   // ciphertext + 16-byte tag
+    //   var back = Aes256Gcm.decrypt(key, nonce, sealed, aad)    // throws when tampered
+    //
+    // The key is 32 bytes, the nonce 12 (the size GCM is built for). `aad`
+    // is authenticated but not encrypted (a record id, say); pass an empty
+    // array when there is none. decrypt throws on a wrong key, nonce, aad
+    // or any changed byte: there is no partial result to misuse.
+    //
+    // The nonce must be unique per key: GCM with a repeated nonce leaks the
+    // XOR of the two plaintexts and lets the tag be forged. A random 12-byte
+    // nonce per message is fine for far more messages than this will see.
+    #implementationPlatforms "libc", "amigaos"
+    native class Aes256Gcm
+    {
+        import Am.Lang
+
+        static const KEY_BYTES: UInt = 32UI
+        static const NONCE_BYTES: UInt = 12UI
+        static const TAG_BYTES: UInt = 16UI
+
+        static fun encrypt(key: UByte[], nonce: UByte[], plaintext: UByte[], aad: UByte[]): UByte[] {
+            Aes256Gcm.check(key, nonce)
+            return Aes256Gcm.encryptNative(key, nonce, plaintext, aad)
+        }
+
+        static fun decrypt(key: UByte[], nonce: UByte[], sealed: UByte[], aad: UByte[]): UByte[] {
+            Aes256Gcm.check(key, nonce)
+            if (sealed.length() < Aes256Gcm.TAG_BYTES) {
+                throw new Exception("AES-256-GCM: the data is shorter than its tag")
+            }
+            return Aes256Gcm.decryptNative(key, nonce, sealed, aad)
+        }
+
+        private static fun check(key: UByte[], nonce: UByte[]) {
+            if (key.length() != Aes256Gcm.KEY_BYTES) { throw new Exception("AES-256-GCM: the key is 32 bytes") }
+            if (nonce.length() != Aes256Gcm.NONCE_BYTES) { throw new Exception("AES-256-GCM: the nonce is 12 bytes") }
+        }
+
+        private static native fun encryptNative(key: UByte[], nonce: UByte[], plaintext: UByte[], aad: UByte[]): UByte[]
+        private static native fun decryptNative(key: UByte[], nonce: UByte[], sealed: UByte[], aad: UByte[]): UByte[]
+    }
+}

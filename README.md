@@ -6,9 +6,13 @@ Cryptographic primitives for the Am programming language.
 
 `am-crypto` is a focused crypto package extracted from `am-ssl`.
 
-It currently provides one primitive:
+It provides:
 
-- `Am.Crypto.Sha1` with `Sha1.digest(input: UByte[]): UByte[]`
+- `Sha1`, `Md5`, `Sha256`: digests (`digest(input)`, and streaming `update`/`finish`)
+- `Hmac`: HMAC-SHA-256 and HMAC-SHA-1, and a constant-time `verify`
+- `Pbkdf2`: PBKDF2-HMAC-SHA-256 and -SHA-1
+- `Aes256Gcm`: authenticated encryption (`encrypt(key, nonce, plaintext, aad)`, `decrypt(...)`)
+- `SecureRandom`: `bytes(count)` from the system CSPRNG, for keys and nonces
 
 This split lets projects that only need hashing (for legacy protocol compatibility) avoid pulling in the full SSL/TLS socket layer from `am-ssl`.
 
@@ -63,6 +67,19 @@ namespace Example {
 	}
 }
 ```
+
+### Aes256Gcm
+
+```am
+var key = SecureRandom.bytes(32UI)
+var nonce = SecureRandom.bytes(12UI)       // unique per key: never reuse one
+var sealed = Aes256Gcm.encrypt(key, nonce, "secret".toBytes("UTF-8"), new UByte[0UI])
+var plain = Aes256Gcm.decrypt(key, nonce, sealed, new UByte[0UI])
+```
+
+The key is 32 bytes and the nonce 12; the 16-byte tag follows the
+ciphertext. `aad` is authenticated but not encrypted (empty when unused).
+`decrypt` throws when the key, nonce, aad or any byte is wrong.
 
 ## Platform implementation notes
 

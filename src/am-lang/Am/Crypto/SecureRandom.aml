@@ -1,0 +1,12 @@
+namespace Am.Crypto
+{
+    // Random bytes from the operating system's CSPRNG (OpenSSL RAND_bytes):
+    // for keys, nonces and tokens. Am.Util.Random is not for these.
+    #implementationPlatforms "libc", "amigaos"
+    native class SecureRandom
+    {
+        import Am.Lang
+
+        static native fun bytes(count: UInt): UByte[]
+    }
+}

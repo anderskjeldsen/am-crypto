@@ -1,0 +1,108 @@
+namespace Am.Crypto.Tests {
+
+    // Tests for `Am.Crypto.Aes256Gcm` and `Am.Crypto.SecureRandom`. The
+    // first two vectors are test cases 13 and 14 of the GCM specification
+    // (McGrew and Viega); the third, with AAD, was computed with a second
+    // implementation (Python's cryptography).
+    class Aes256GcmTest {
+        import Am.Lang
+        import Am.Crypto
+        import Am.Tests
+
+        // Case 13: zero key, zero nonce, nothing to encrypt: only the tag.
+        test emptyPlaintextIsJustTheTag() {
+            Assert.assertEquals("530f8afbc74536b9a963b4f1c4cb738b",
+                Pbkdf2Test.toHex(Aes256Gcm.encrypt(new UByte[32UI], new UByte[12UI], new UByte[0UI], new UByte[0UI])))
+        }
+
+        // Case 14: 16 zero bytes.
+        test oneBlockOfZeros() {
+            Assert.assertEquals("cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919",
+                Pbkdf2Test.toHex(Aes256Gcm.encrypt(new UByte[32UI], new UByte[12UI], new UByte[16UI], new UByte[0UI])))
+        }
+
+        test withAadAndAShortMessage() {
+            var sealed = Aes256Gcm.encrypt(Aes256GcmTest.counting(32UI), Aes256GcmTest.counting(12UI),
+                "hello, secrets".toBytes("UTF-8"), "id=7".toBytes("UTF-8"))
+            Assert.assertEquals("2f67ba77aac9e268e822e5eec59a58cf20c2052e22d5c734f94bdf586b2c", Pbkdf2Test.toHex(sealed))
+            var back = Aes256Gcm.decrypt(Aes256GcmTest.counting(32UI), Aes256GcmTest.counting(12UI), sealed, "id=7".toBytes("UTF-8"))
+            Assert.assertEquals("hello, secrets", String.fromBytes(back, "UTF-8"))
+        }
+
+        test aRoundTripOfManyBlocks() {
+            var key = SecureRandom.bytes(32UI)
+            var nonce = SecureRandom.bytes(12UI)
+            var plain = new UByte[1000UI]
+            for (i = 0 until 1000) { plain[i as UInt] = (i % 251) as UByte }
+            var sealed = Aes256Gcm.encrypt(key, nonce, plain, new UByte[0UI])
+            Assert.assertEquals(1016, sealed.length() as Int)
+            var back = Aes256Gcm.decrypt(key, nonce, sealed, new UByte[0UI])
+            Assert.assertEquals(Pbkdf2Test.toHex(plain), Pbkdf2Test.toHex(back))
+        }
+
+        test aChangedByteIsRefused() {
+            var key = Aes256GcmTest.counting(32UI)
+            var nonce = Aes256GcmTest.counting(12UI)
+            var sealed = Aes256Gcm.encrypt(key, nonce, "secret".toBytes("UTF-8"), new UByte[0UI])
+            sealed[2UI] = (sealed[2UI] ^ 1UB)
+            Assert.assertTrue(Aes256GcmTest.refused(key, nonce, sealed, new UByte[0UI]))
+        }
+
+        test aChangedTagIsRefused() {
+            var key = Aes256GcmTest.counting(32UI)
+            var nonce = Aes256GcmTest.counting(12UI)
+            var sealed = Aes256Gcm.encrypt(key, nonce, "secret".toBytes("UTF-8"), new UByte[0UI])
+            var last = sealed.length() - 1UI
+            sealed[last] = (sealed[last] ^ 128UB)
+            Assert.assertTrue(Aes256GcmTest.refused(key, nonce, sealed, new UByte[0UI]))
+        }
+
+        test theWrongKeyOrAadIsRefused() {
+            var key = Aes256GcmTest.counting(32UI)
+            var nonce = Aes256GcmTest.counting(12UI)
+            var sealed = Aes256Gcm.encrypt(key, nonce, "secret".toBytes("UTF-8"), "a".toBytes("UTF-8"))
+            Assert.assertTrue(Aes256GcmTest.refused(new UByte[32UI], nonce, sealed, "a".toBytes("UTF-8")))
+            Assert.assertTrue(Aes256GcmTest.refused(key, nonce, sealed, "b".toBytes("UTF-8")))
+            Assert.assertFalse(Aes256GcmTest.refused(key, nonce, sealed, "a".toBytes("UTF-8")))
+        }
+
+        test wrongSizesAreRefused() {
+            Assert.assertTrue(Aes256GcmTest.encryptRefused(new UByte[16UI], new UByte[12UI]))
+            Assert.assertTrue(Aes256GcmTest.encryptRefused(new UByte[32UI], new UByte[16UI]))
+            Assert.assertTrue(Aes256GcmTest.refused(new UByte[32UI], new UByte[12UI], new UByte[15UI], new UByte[0UI]))
+        }
+
+        test randomBytesAreFreshEachTime() {
+            var a = SecureRandom.bytes(32UI)
+            var b = SecureRandom.bytes(32UI)
+            Assert.assertEquals(32, a.length() as Int)
+            Assert.assertNotEquals(Pbkdf2Test.toHex(a), Pbkdf2Test.toHex(b))
+            Assert.assertEquals(0, SecureRandom.bytes(0UI).length() as Int)
+        }
+
+        static fun refused(key: UByte[], nonce: UByte[], sealed: UByte[], aad: UByte[]): Bool {
+            try {
+                Aes256Gcm.decrypt(key, nonce, sealed, aad)
+            } catch (e: Exception) {
+                return true
+            }
+            return false
+        }
+
+        static fun encryptRefused(key: UByte[], nonce: UByte[]): Bool {
+            try {
+                Aes256Gcm.encrypt(key, nonce, new UByte[1UI], new UByte[0UI])
+            } catch (e: Exception) {
+                return true
+            }
+            return false
+        }
+
+        // 0, 1, 2, ... n-1
+        static fun counting(n: UInt): UByte[] {
+            var out = new UByte[n]
+            for (i = 0 until n as Int) { out[i as UInt] = i as UByte }
+            return out
+        }
+    }
+}
